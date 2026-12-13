@@ -1,6 +1,7 @@
 package com.cloudvault.config;
 
 import com.cloudvault.security.JwtAuthenticationFilter;
+import com.cloudvault.security.SentinelSecurityFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -26,6 +27,7 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final SentinelSecurityFilter sentinelSecurityFilter;
 
     @Value("${app.cors.allowed-origins}")
     private String allowedOrigins;
@@ -47,7 +49,8 @@ public class SecurityConfig {
                         // All other requests require authentication
                         .anyRequest().authenticated()
                 )
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(sentinelSecurityFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }

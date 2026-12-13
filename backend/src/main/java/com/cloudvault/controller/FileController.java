@@ -3,6 +3,8 @@ package com.cloudvault.controller;
 import com.cloudvault.dto.FileDTO;
 import com.cloudvault.entity.User;
 import com.cloudvault.service.FileService;
+import com.cloudvault.service.SentinelTelemetryService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -18,6 +20,7 @@ import java.util.UUID;
 public class FileController {
 
     private final FileService fileService;
+    private final SentinelTelemetryService sentinelTelemetry;
 
     @PostMapping("/init-upload")
     public ResponseEntity<FileDTO.InitUploadResponse> initUpload(
@@ -60,8 +63,15 @@ public class FileController {
     @GetMapping("/{id}/download-url")
     public ResponseEntity<Map<String, String>> getDownloadUrl(
             @AuthenticationPrincipal User user,
-            @PathVariable UUID id) {
+            @PathVariable UUID id,
+            HttpServletRequest httpRequest) {
         String downloadUrl = fileService.getDownloadUrl(user.getId(), id);
+        // Metadata-only DLP telemetry: never transmit signed downloadUrl or file bytes
+        sentinelTelemetry.emit(
+                "resource.downloaded", "success", user.getEmail(),
+                "file", id.toString(),
+                Map.of("action", "download_url_issued"), httpRequest
+        );
         return ResponseEntity.ok(Map.of("downloadUrl", downloadUrl));
     }
 
@@ -69,12 +79,18 @@ public class FileController {
     public ResponseEntity<FileDTO.FileResponse> updateFile(
             @AuthenticationPrincipal User user,
             @PathVariable UUID id,
-            @RequestBody FileDTO.UpdateRequest request) {
+            @RequestBody FileDTO.UpdateRequest request,
+            HttpServletRequest httpRequest) {
         FileDTO.FileResponse response = fileService.updateFile(
                 user.getId(),
                 id,
                 request.getName(),
                 request.getFolderId()
+        );
+        sentinelTelemetry.emit(
+                "resource.modified", "success", user.getEmail(),
+                "file", id.toString(),
+                Map.of("renamed", request.getName() != null, "moved", request.getFolderId() != null), httpRequest
         );
         return ResponseEntity.ok(response);
     }
@@ -82,8 +98,14 @@ public class FileController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteFile(
             @AuthenticationPrincipal User user,
-            @PathVariable UUID id) {
+            @PathVariable UUID id,
+            HttpServletRequest httpRequest) {
         fileService.deleteFile(user.getId(), id);
+        sentinelTelemetry.emit(
+                "resource.deleted", "success", user.getEmail(),
+                "file", id.toString(),
+                Map.of("item_count", 1), httpRequest
+        );
         return ResponseEntity.noContent().build();
     }
 }
